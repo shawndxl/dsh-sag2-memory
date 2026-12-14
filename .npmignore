@@ -1,0 +1,13 @@
+# Keep Python build and runtime artifacts out of the published plugin.
+**/__pycache__/
+*.py[cod]
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+data/
+build/
+dist/
+.artifacts/
+tests/
+.venv/
+.smoke.sqlite

@@ -1,0 +1,21 @@
+{"id":"bench-001","namespace":"project:dafeiyu","kind":"decision","text":"项目采用本地控制面承接权限、队列和审计。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-002","namespace":"project:dafeiyu","kind":"decision","text":"记忆写入先进入候选状态，确认后才提交到长期索引。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-003","namespace":"project:dafeiyu","kind":"fact","text":"SQLite 数据库存储事实、墓碑、审计和索引元数据。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-004","namespace":"project:dafeiyu","kind":"fact","text":"普通 Agent 只能读取项目范围，不能读取 owner 私有记忆。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-005","namespace":"project:dafeiyu","kind":"lesson","text":"检索必须先执行 scope 过滤，再进行排序和上下文注入。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-006","namespace":"project:dafeiyu","kind":"fact","text":"管理员确认通道负责提交、遗忘和重建操作。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-007","namespace":"project:dafeiyu","kind":"decision","text":"搜索结果需要保留 memId、来源、scope、有效期和 traceId。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-008","namespace":"project:dafeiyu","kind":"project","text":"dsh-sag2-memory 先使用 FTS5 BM25 作为离线降级引擎。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-009","namespace":"project:dafeiyu","kind":"project","text":"SAG2 适配器需要独立处理持久索引和生命周期版本。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-010","namespace":"project:dafeiyu","kind":"task","text":"发布前要运行 Python 测试、Node 语法检查和 npm 打包检查。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-011","namespace":"project:dafeiyu","kind":"fact","text":"忘记操作创建 tombstone，并且搜索立即排除被忘记的条目。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-012","namespace":"project:dafeiyu","kind":"fact","text":"过期记忆默认不会进入 Agent 上下文。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-013","namespace":"project:dafeiyu","kind":"decision","text":"分支字段允许项目记忆按 Git branch 过滤。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-014","namespace":"project:dafeiyu","kind":"lesson","text":"JEV 不可用时必须标记 degraded 并回退本地检索。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-015","namespace":"project:dafeiyu","kind":"task","text":"Worker 成功完成任务后只生成候选记忆，管理员确认后再提交。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-016","namespace":"project:dafeiyu","kind":"fact","text":"插件默认数据库应位于用户可写的数据目录。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-017","namespace":"project:dafeiyu","kind":"decision","text":"模型上下文只注入少量相关记忆，不注入完整数据库。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-018","namespace":"project:dafeiyu","kind":"project","text":"离线评测使用 Recall、MRR、scope 泄漏和 p95 延迟指标。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-019","namespace":"project:dafeiyu","kind":"fact","text":"导入导出需要包含 schema 版本、墓碑和审计关系。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-020","namespace":"project:dafeiyu","kind":"reflection","text":"可解释的来源和生命周期比无来源的摘要更适合长期记忆。","source":{"type":"import","id":"benchmark"},"scope":["project:dafeiyu"]}
+{"id":"bench-owner-001","namespace":"owner","kind":"preference","text":"这是 owner 的私有偏好，项目 Agent 不应看到。","source":{"type":"import","id":"benchmark"},"scope":["owner"]}

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsh-sag2-memory:memory-item:1",
+  "title": "DSH SAG2 Memory Item",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schemaVersion",
+    "id",
+    "namespace",
+    "kind",
+    "text",
+    "source",
+    "status",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "id": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "namespace": { "type": "string", "minLength": 1, "maxLength": 240 },
+    "kind": {
+      "type": "string",
+      "enum": ["preference", "fact", "decision", "lesson", "project", "task", "reflection"]
+    },
+    "text": { "type": "string", "minLength": 1, "maxLength": 20000 },
+    "source": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["user", "task", "tool", "wiki", "import", "session"] },
+        "id": { "type": "string" },
+        "turn": { "type": "integer", "minimum": 0 },
+        "uri": { "type": "string" }
+      }
+    },
+    "scope": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "branch": { "type": "string" },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "validFrom": { "type": ["string", "null"], "format": "date-time" },
+    "validUntil": { "type": ["string", "null"], "format": "date-time" },
+    "expiresAt": { "type": ["string", "null"], "format": "date-time" },
+    "status": {
+      "type": "string",
+      "enum": ["candidate", "active", "rejected", "superseded", "forgotten", "expired"]
+    },
+    "supersedes": {
+      "type": ["string", "null"],
+      "maxLength": 160
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 80 },
+      "uniqueItems": true
+    },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" }
+  }
+}

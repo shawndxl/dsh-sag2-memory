@@ -1,0 +1,4 @@
+# Load the Node adapter into the DSH profile bundle.
+- insert:
+    - id: dsh-sag2-memory
+      name: 'dsh-sag2-memory'

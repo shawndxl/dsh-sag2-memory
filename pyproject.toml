@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dsh-sag2-memory"
+version = "0.1.1"
+description = "Local, auditable long-term memory service for DSH and Agent hosts"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+sag2 = ["zleap-sag2>=0.4,<0.5"]
+
+[project.scripts]
+dsh-sag2-memory = "dsh_sag2_memory.cli:main"
+dsh-sag2-memory-mcp = "dsh_sag2_memory.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
