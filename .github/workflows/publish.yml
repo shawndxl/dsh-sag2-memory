@@ -1,0 +1,50 @@
+name: Publish to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without the v prefix
+        required: true
+        type: string
+      checksums_sha256:
+        description: SHA-256 of the verified release's SHA256SUMS file
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: pypi-publish
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download and verify release distributions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          CHECKSUMS_SHA256: ${{ inputs.checksums_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$CHECKSUMS_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          wheel="dsh_sag2_memory-$VERSION-py3-none-any.whl"
+          sdist="dsh_sag2_memory-$VERSION.tar.gz"
+          gh release download "v$VERSION" -p SHA256SUMS -p "$wheel" -p "$sdist"
+          printf '%s  SHA256SUMS\n' "$CHECKSUMS_SHA256" | sha256sum --check
+          for package in "$wheel" "$sdist"; do
+            sha256sum "$package" | grep -Fxf - SHA256SUMS
+          done
+          mkdir dist
+          mv "$wheel" "$sdist" dist/
+      - name: Publish with PyPI Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
