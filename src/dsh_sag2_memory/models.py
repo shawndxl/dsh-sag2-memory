@@ -64,6 +64,19 @@ class MemoryItem:
     updated_at: str = field(default_factory=utc_now)
     schema_version: int = SCHEMA_VERSION
 
+    def has_expired(self, now: datetime) -> bool:
+        return any(
+            value is not None and datetime.fromisoformat(value) <= now
+            for value in (self.valid_until, self.expires_at)
+        )
+
+    def is_valid_at(self, now: datetime) -> bool:
+        return (
+            self.status == "active"
+            and (not self.valid_from or datetime.fromisoformat(self.valid_from) <= now)
+            and not self.has_expired(now)
+        )
+
     def validate(self) -> None:
         if self.schema_version != SCHEMA_VERSION:
             raise ValueError(f"unsupported schemaVersion: {self.schema_version}")

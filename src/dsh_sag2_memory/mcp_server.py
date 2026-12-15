@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sqlite3
 import sys
 import uuid
 from collections.abc import Iterable
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .config import ConfigError, MemoryConfig, validate_name
 from .models import MemoryItem, utc_now
+from .sag2_engine import Sag2Engine
 from .store import MemoryStore
 
 
@@ -19,14 +21,6 @@ PROTOCOL_VERSION = "2024-11-05"
 
 class InvalidParamsError(ValueError):
     """Raised when a JSON-RPC tool argument has the wrong shape or type."""
-
-
-def default_db_path() -> str:
-    configured = os.environ.get("DSH_SAG2_MEMORY_DB")
-    if configured:
-        return configured
-    home = Path(os.environ.get("DSH_HOME", Path.home() / ".dsh"))
-    return str(home / "data" / "dsh-sag2-memory.sqlite")
 
 
 def _json_text(value: object) -> str:
@@ -71,7 +65,7 @@ TOOLS = [
             "confidence": {"type": ["number", "null"]},
             "expiresAt": {"type": ["string", "null"]},
         },
-        ["namespace", "kind", "text", "source", "scope"],
+        ["namespace", "kind", "text", "source"],
     ),
     _tool(
         "memory_commit",
@@ -109,15 +103,24 @@ TOOLS = [
 
 
 class McpServer:
-    def __init__(self, store: MemoryStore, server_scopes: Iterable[str], *, admin: bool = False):
+    def __init__(
+        self,
+        store: MemoryStore,
+        server_scopes: Iterable[str],
+        *,
+        admin: bool = False,
+        owner: str | None = None,
+        namespace: str | None = None,
+        sag2_index: str | Path | None = None,
+    ):
         self.store = store
-        self.server_scopes = {scope for scope in server_scopes if scope}
-        self.admin = admin
-
-    def _scopes(self) -> list[str]:
+        self.server_scopes = frozenset(validate_name(scope, "scope") for scope in server_scopes)
         if not self.server_scopes:
-            raise PermissionError("server has no configured scopes")
-        return sorted(self.server_scopes)
+            raise ConfigError("at least one scope is required")
+        self.admin = admin
+        self.owner = validate_name(owner, "owner") if owner is not None else None
+        self.namespace = validate_name(namespace, "namespace") if namespace is not None else None
+        self.sag2 = Sag2Engine(sag2_index) if sag2_index else None
 
     def _require_admin(self, name: str) -> None:
         if not self.admin:
@@ -138,10 +141,10 @@ class McpServer:
         return value
 
     def _call(self, name: str, arguments: dict[str, Any]) -> object:
-        scopes = self._scopes()
+        scopes = self.server_scopes
         if name == "memory_search":
             query = self._text(arguments, "query")
-            namespace = self._optional_text(arguments, "namespace")
+            namespace = self._optional_text(arguments, "namespace") or self.namespace
             branch = self._optional_text(arguments, "branch")
             top_k = arguments.get("topK", 8)
             if isinstance(top_k, bool) or not isinstance(top_k, int):
@@ -154,6 +157,7 @@ class McpServer:
                 namespace=namespace,
                 branch=branch,
                 top_k=top_k,
+                sag2=self.sag2,
             ).to_dict()
         if name == "memory_propose":
             source = arguments.get("source")
@@ -161,10 +165,12 @@ class McpServer:
                 raise InvalidParamsError("source must be an object")
             if not isinstance(source.get("type"), str):
                 raise InvalidParamsError("source.type must be a string")
-            namespace = self._text(arguments, "namespace")
+            namespace = self.namespace
+            if "namespace" in arguments or namespace is None:
+                namespace = self._text(arguments, "namespace")
             kind = self._text(arguments, "kind")
             text = self._text(arguments, "text")
-            requested_scope = arguments.get("scope")
+            requested_scope = arguments.get("scope", [namespace])
             if (
                 not isinstance(requested_scope, list)
                 or not requested_scope
@@ -173,19 +179,22 @@ class McpServer:
                 raise InvalidParamsError("scope must be a non-empty array of strings")
             if namespace not in self.server_scopes:
                 raise PermissionError("namespace is outside server scope")
-            if not requested_scope or not set(requested_scope).issubset(self.server_scopes):
+            if not set(requested_scope).issubset(self.server_scopes):
                 raise PermissionError("memory scope exceeds server scope")
             confidence = arguments.get("confidence")
             if confidence is not None and (isinstance(confidence, bool) or not isinstance(confidence, (int, float))):
                 raise InvalidParamsError("confidence must be a number or null")
             source = {**source, "verified": False}
+            source.pop("owner", None)
+            if self.owner:
+                source["owner"] = self.owner
             item = MemoryItem(
                 id=f"mem_{uuid.uuid4().hex[:12]}",
                 namespace=namespace,
                 kind=kind,
                 text=text,
                 source=dict(source),
-                scope=requested_scope,
+                scope=list(dict.fromkeys(requested_scope)),
                 branch=self._optional_text(arguments, "branch"),
                 confidence=confidence,
                 expires_at=self._optional_text(arguments, "expiresAt"),
@@ -205,7 +214,7 @@ class McpServer:
             item = self.store.get(self._text(arguments, "memoryId"), allowed_scopes=scopes)
             if item is None:
                 raise KeyError("memory not found")
-            if item.status != "active" and not self.admin:
+            if not self.admin and not item.is_valid_at(datetime.now(timezone.utc)):
                 raise KeyError("memory not found")
             return item.to_dict()
         if name == "memory_forget":
@@ -224,9 +233,14 @@ class McpServer:
         raise KeyError(f"unknown tool: {name}")
 
     def _tools(self) -> list[dict[str, Any]]:
-        if self.admin:
-            return TOOLS
-        return [tool for tool in TOOLS if tool["name"] in {"memory_search", "memory_propose", "memory_get"}]
+        regular = {"memory_search", "memory_propose", "memory_get"}
+        tools = [tool for tool in TOOLS if self.admin or tool["name"] in regular]
+        if self.namespace:
+            for index, tool in enumerate(tools):
+                if tool["name"] == "memory_propose":
+                    schema = {**tool["inputSchema"], "required": ["kind", "text", "source"]}
+                    tools[index] = {**tool, "inputSchema": schema}
+        return tools
 
     def handle(self, request: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(request, dict):
@@ -246,7 +260,7 @@ class McpServer:
                 "result": {
                     "protocolVersion": PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "dsh-sag2-memory", "version": "0.1.1"},
+                    "serverInfo": {"name": "dsh-sag2-memory", "version": "0.2.0"},
                 },
             }
         if method == "tools/list":
@@ -299,8 +313,16 @@ class McpServer:
         }
 
 
-def serve(store: MemoryStore, server_scopes: Iterable[str], *, admin: bool = False) -> None:
-    server = McpServer(store, server_scopes, admin=admin)
+def serve(
+    store: MemoryStore,
+    server_scopes: Iterable[str],
+    *,
+    admin: bool = False,
+    owner: str | None = None,
+    namespace: str | None = None,
+    sag2_index: str | Path | None = None,
+) -> None:
+    server = McpServer(store, server_scopes, admin=admin, owner=owner, namespace=namespace, sag2_index=sag2_index)
     for line in sys.stdin:
         if not line.strip():
             continue
@@ -316,12 +338,23 @@ def serve(store: MemoryStore, server_scopes: Iterable[str], *, admin: bool = Fal
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dsh-sag2-memory-mcp")
-    parser.add_argument("--db", default=default_db_path())
-    parser.add_argument("--scope", action="append", required=True)
+    parser.add_argument("--db")
+    parser.add_argument("--scope", action="append")
+    parser.add_argument("--owner")
+    parser.add_argument("--namespace")
+    parser.add_argument("--sag2-index")
     parser.add_argument("--admin", action="store_true", help="enable commit, forget, and rebuild operations")
     args = parser.parse_args(argv)
-    with MemoryStore(args.db) as store:
-        serve(store, args.scope, admin=args.admin)
+    try:
+        config = MemoryConfig.from_env(db=args.db)
+        scopes = config.authorized_scopes(args.scope, admin=args.admin)
+        owner = config.owner if args.owner is None else validate_name(args.owner, "owner")
+        with MemoryStore(config.db) as store:
+            serve(store, scopes, admin=args.admin, owner=owner, namespace=args.namespace or config.namespace,
+                  sag2_index=args.sag2_index or config.sag2_index)
+    except (ConfigError, OSError, sqlite3.Error) as error:
+        print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)
+        return 2
     return 0
 
 

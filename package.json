@@ -1,7 +1,7 @@
 {
   "name": "dsh-sag2-memory",
-  "version": "0.1.1",
-  "description": "Local SAG2-backed long-term memory tools for DeepSeek Harness",
+  "version": "0.2.0",
+  "description": "Local, auditable long-term memory tools for Harness and Agent hosts",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -17,6 +17,10 @@
   },
   "type": "module",
   "main": "index.js",
+  "scripts": {
+    "check": "node --check index.js",
+    "pack:check": "npm pack --dry-run"
+  },
   "exports": {
     ".": "./index.js"
   },
@@ -43,14 +47,6 @@
     },
     "bundle": {
       "patch": "./cordis.patch.yml"
-    }
-  },
-  "peerDependencies": {
-    "@deepseek-ai/dsh-tools": "*"
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/dsh-tools": {
-      "optional": true
     }
   }
 }

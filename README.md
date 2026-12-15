@@ -1,105 +1,149 @@
 # dsh-sag2-memory
 
-源码仓库位于 [github.com/shawndxl/dsh-sag2-memory](https://github.com/shawndxl/dsh-sag2-memory)。
+面向 DeepSeek Harness 和其他 Agent 宿主的本地长期记忆插件。核心只需要 Python 3.11+ 和自带的 SQLite。首次启动会创建空库，支持离线检索、候选审核、遗忘、导入导出和审计。宿主可通过 CLI、MCP stdio、Python API 或 Harness 工具访问同一数据库。
 
-`dsh-sag2-memory` 是面向 DeepSeek Harness 生态的本地长期记忆服务。它使用 SAG2 作为证据检索层，为 DSH、桌面 Agent 和大肥鱼提供带来源、范围和生命周期的记忆查询。
+## 发布状态
 
-项目目标是让记忆可以被检索、解释、迁移和删除。记忆写入遵循候选、确认、提交的流程，外部动作仍由调用方自己的权限和任务控制面负责。
+从 [GitHub Release v0.2.0](https://github.com/shawndxl/dsh-sag2-memory/releases/tag/v0.2.0) 下载 Python wheel、Python 源码包或 Harness 插件包。安装包和校验值见该版本的 Assets。公共包仓库的发布情况见[发布进度](docs/backlog.md#m4-外部安装与发布)。
 
-## 当前阶段
+## 选择安装方式
 
-项目已完成 M0 数据契约和 M1 本地存储检索的第一轮实现。当前交付物包括：
+以下命令使用 PowerShell，假设已激活 Python 环境，并已取得当前构建的安装包或对应源码。
 
-- [项目章程](docs/project-charter.md)
-- [MVP 规格](docs/mvp-spec.md)
-- [MCP 与 CLI 接口草案](docs/api-draft.md)
-- [MemoryItem JSON Schema](schema/memory-item.schema.json)
-- SQLite 存储、候选提交、遗忘、过期和 supersedes
-- FTS5/BM25 检索和无索引时的关键词降级
-- CLI、MCP stdio 服务与离线单元测试
+| 使用场景 | 所需组件 | 安装命令 |
+| --- | --- | --- |
+| CLI、Python 或 MCP | Python 3.11+ | `python -m pip install --no-index ./dsh_sag2_memory-0.2.0-py3-none-any.whl` |
+| 从源码安装 | Python 3.11+，在仓库根目录执行 | `python -m pip install .` |
+| Node 宿主 | Node 22+ 和 Python 3.11+ | `npm install --offline ./dsh-sag2-memory-0.2.0.tgz` |
+| DeepSeek Harness | web profile 和 Python 3.11+ | 见下方 Harness 安装步骤 |
 
-## MVP 目标
+npm 包自带 Python 模块，基础检索可直接使用系统解释器。PyPI 和 npm 发布后，对应的包名命令为 `python -m pip install dsh-sag2-memory` 和 `npm install dsh-sag2-memory`。
 
-- SQLite 记忆存储与 SAG2 检索索引
-- 用户、Agent、项目和 Git 分支范围隔离
-- `propose`、`commit`、`search`、`get`、`forget`、`export`、`rebuild` 操作
-- 来源、有效期、冲突和 supersedes 关系
-- CLI 与 MCP 服务
-- BM25 离线降级和 JEV `degraded` 状态
-- 最小离线评测和跨范围泄漏测试
+## 第一次运行
 
-## 本地运行
-
-需要 Python 3.11 或更高版本。开发阶段可以直接从源码运行：
+安装 Python 包后，选择自己的范围和归属。下面用一个空的示例库完成候选审核。相同的环境变量也适用于 Harness 和 MCP。
 
 ```powershell
-cd dsh-sag2-memory
-$env:PYTHONPATH = "src"
+$env:DSH_SAG2_MEMORY_DB = Join-Path $PWD "example.sqlite"
+$env:DSH_SAG2_MEMORY_SCOPES = "project:notes"
+$env:DSH_SAG2_MEMORY_NAMESPACE = "project:notes"
+$env:DSH_SAG2_MEMORY_OWNER = "user:alice"
+
+dsh-sag2-memory init
+$item = dsh-sag2-memory propose --text "Use SQLite for local notes" | ConvertFrom-Json
+dsh-sag2-memory search --query "SQLite"
+dsh-sag2-memory get $item.id --admin
+dsh-sag2-memory commit $item.id --admin
+dsh-sag2-memory search --query "SQLite"
+```
+
+首次搜索的 `hits` 为空。确认候选后，第二次搜索会返回相同的 `memId`、原文、来源、范围、有效期和分数。以下操作可检查遗忘与审计。
+
+```powershell
+dsh-sag2-memory export --output notes.json --admin
+dsh-sag2-memory forget --id $item.id --reason "user request" --admin
+dsh-sag2-memory rebuild --admin
+dsh-sag2-memory search --query "SQLite"
+dsh-sag2-memory export --include-forgotten --output audit.json --admin
+```
+
+遗忘会写入 tombstone，重建后搜索仍为空。SQLite 为审计保留原文，`--include-forgotten` 导出包含遗忘记录。之前导出的文件和独立快照也可能保留原文。
+
+## 宿主与权限
+
+| 配置 | 含义 |
+| --- | --- |
+| `DSH_SAG2_MEMORY_SCOPES` | 调用方授权列表，逗号分隔。兼容单数 `DSH_SAG2_MEMORY_SCOPE`。CLI 用可重复的 `--allow-scope`，MCP 启动用可重复的 `--scope` |
+| `DSH_SAG2_MEMORY_NAMESPACE` | 新记忆的默认归属和搜索的默认过滤条件。可显式指定 `--namespace`。导入时仅填补缺失的归属 |
+| `DSH_SAG2_MEMORY_OWNER` | 可选宿主主体，记入 `source.owner`。访问权限由授权列表决定 |
+| `DSH_SAG2_MEMORY_ADMIN_SCOPES` | Harness 配置此项后注册三个管理工具。CLI 和 MCP 显式指定 `--admin` 时优先读取此列表，缺省沿用普通列表 |
+| `DSH_SAG2_MEMORY_DB` | SQLite 路径，默认 `$DSH_HOME/data/dsh-sag2-memory.sqlite`。未设置 `DSH_HOME` 时使用 `~/.dsh` |
+| `DSH_SAG2_MEMORY_PYTHON` | Node 调用的解释器路径，Windows 默认 `python`，其他平台默认 `python3` |
+| `DSH_SAG2_MEMORY_TIMEOUT_MS` | Node 单次请求超时，默认 30000 毫秒，允许 1000 到 300000 |
+| `DSH_SAG2_MEMORY_INDEX` | 可选 SAG2 快照路径，用于搜索。按下方命令单独构建 |
+
+显式 CLI 参数优先。每条记忆的 `namespace` 是所属分区，`scope` 是共享范围。新候选默认只共享给自己的 namespace。持有 namespace 或任一共享范围即可读。创建、提交和遗忘要求同时持有 namespace 与全部共享范围。CLI 的 `propose --scope` 和 `import --scope` 控制共享对象。分支仅作为检索条件，指定分支时也会匹配通用记录。
+
+宿主为不同身份固定进程授权，普通工具可查询、提议和读取有效记忆。将管理工具只提供给获准确认写入的宿主。CLI 的 `--admin` 是本地操作开关，文件访问由操作系统管理。
+
+### DeepSeek Harness
+
+在启动 Harness 的环境中设置上面的普通范围、namespace 和数据库路径。以下安装方式已用 Harness 0.2.2-rc.5 的 web profile 验证。
+
+```powershell
+$env:DSH_SAG2_MEMORY_SCOPES = "project:notes"
+$env:DSH_SAG2_MEMORY_NAMESPACE = "project:notes"
+$env:DSH_SAG2_MEMORY_PYTHON = (Get-Command python).Source
+$package = (Resolve-Path ./dsh-sag2-memory-0.2.0.tgz).Path
+dsh plugin --profile web add --offline $package
+dsh --profile web --dump-config
+```
+
+检查配置中是否包含 `dsh-sag2-memory`，重新启动对应 profile，使其继承环境变量。默认注册 `memory_search`、`memory_propose` 和 `memory_get`。启用管理范围后增加 `memory_commit`、`memory_forget` 和 `memory_rebuild`。每次调用使用独立本地 Python 进程。
+
+### 其他 Agent 宿主
+
+安装 Python 包，在宿主的 stdio 配置中启动以下进程。宿主可用 `tools/list` 检查工具列表。详见 [MCP 配置和请求示例](docs/mcp.md)。
+
+```powershell
+dsh-sag2-memory-mcp --scope project:notes --namespace project:notes --owner user:alice
+```
+
+## 从已有记忆迁移
+
+支持 UTF-8 JSON 对象、数组和本项目导出的 JSON bundle，JSONL/NDJSON，以及 Markdown 标题、列表和段落。可读取 Mem0 的 `results`、`memories` 和 `memory`，以及 MCP server-memory 实体的 `observations`。每条 observation 生成一条候选，关系边跳过。通用记录的正文可用 `text`、`content`、`memory` 或 `value`。
+
+```powershell
+"# Notes`n- Prefer offline search" | Set-Content -Encoding utf8 notes.md
+dsh-sag2-memory import --input notes.md --dry-run
+$batch = dsh-sag2-memory import --input notes.md | ConvertFrom-Json
+if ($batch.imported -gt 0) {
+    dsh-sag2-memory get $batch.candidateIds[0] --admin
+}
+```
+
+审核后可用 `dsh-sag2-memory commit $batch.candidateIds[0] --admin` 提交上述候选。预览返回 `wouldImport`、`duplicates`、`inactive` 和最多十条摘要，首次预览也无需建库。批量写入使用一个事务，重复导入跳过已存在的相同记忆。ID 冲突且内容有区别时保留原始 ID 并分配新 ID。
+
+默认保留文件中的 namespace 与 scope。跨项目迁移时可显式重映射两者，并标明原插件。下面以 JSON 为例。
+
+```powershell
+dsh-sag2-memory import --input memories.json --source-plugin legacy --namespace project:notes --scope project:notes --dry-run
+```
+
+原始来源保存在 `source.original`，导入候选标记为 `verified: false`。已删除或带遗忘标记的记录始终跳过。`--include-inactive` 可额外导入过期、被替换和已拒绝的记录，仍需逐条确认。过期时间继续生效。
+
+## 检索与离线降级
+
+SQLite 保存事实、状态、审计和 tombstone。默认使用 FTS5 的 BM25 排序，状态为 `bm25`。缺少 FTS5 或没有可见命中时，使用授权范围内的关键词匹配，状态为 `fallback`。普通 `rebuild --admin` 重建 SQLite 全文索引。
+
+可选 SAG2 使用当前授权、namespace、分支和有效期筛选后的记忆构建独立快照。下面从源码安装可选依赖，在同一环境中构建和查询。
+
+```powershell
+python -m pip install ".[sag2]"
+$env:DSH_SAG2_MEMORY_INDEX = Join-Path $PWD "notes.sag2.sqlite"
+dsh-sag2-memory rebuild --admin --sag2-index $env:DSH_SAG2_MEMORY_INDEX
+dsh-sag2-memory search --query "offline search"
+```
+
+为每个授权视图选择独立路径。搜索先比对当前可见内容摘要。提交、遗忘、过期或筛选条件导致内容变化后，重新构建快照。快照过期、缺失或不可用时自动回到 SQLite，`trace.sag2Fallback` 分别为 `stale`、`missing`、`unavailable`。Harness 和 MCP 的 `memory_rebuild` 仅重建 SQLite 全文索引。
+
+SAG2 默认在本地评分，状态为 `sag2-bm25`。只有 Python 宿主显式调用 `store.search(..., sag2=engine, jev=client, jev_policy=JevPolicy())` 时，外部评分器才会收到查询和授权候选。默认每次检索最多 20 条不同候选，单次超时 10 秒，重试 0 次。启用重试可能重复发送同一批候选。外部评分成功返回 `sag2-jev`，失败时返回本地评分并标记 `sag2-degraded`。
+
+## 从源码构建和验证
+
+在仓库根目录运行。使用空的构建目录，确保验收脚本能唯一识别 wheel 和 npm 压缩包。
+
+```powershell
+python -m pip install build
+python -m pip install -e .
 python -m unittest discover -s tests -v
-python -m dsh_sag2_memory --db data/memory.sqlite init
+node --test tests/adapter.test.mjs
+python -m build --outdir dist/verified
+npm pack --pack-destination dist/verified
+python tests/smoke_install.py dist/verified
+python benchmarks/offline.py
 ```
 
-基本流程如下：
+验收脚本在独立临时目录离线安装两种包，并检查 CLI、MCP、Node 工具、迁移和权限。离线基准使用 8 条合成查询，预热后重复 5 轮，报告 Recall@5、MRR@5、跨范围命中数和 p95 延迟。安装可选依赖后可复跑测试和基准验证 SAG2。
 
-```powershell
-$item = python -m dsh_sag2_memory --db data/memory.sqlite propose `
-  --namespace project:dafeiyu --kind fact `
-  --text "External writes require admin confirmation" `
-  --scope project:dafeiyu --allow-scope project:dafeiyu | ConvertFrom-Json
-
-python -m dsh_sag2_memory --db data/memory.sqlite commit $item.id `
-  --allow-scope project:dafeiyu --admin
-python -m dsh_sag2_memory --db data/memory.sqlite search `
-  --query "external writes" --allow-scope project:dafeiyu
-python -m dsh_sag2_memory --db data/memory.sqlite forget --id $item.id `
-  --allow-scope project:dafeiyu --admin
-```
-
-MCP 服务把 scope 固定在进程启动参数中，调用方不能通过工具参数伪造身份。普通服务列出并提供 `memory_search`、`memory_propose` 和 `memory_get`。提交、遗忘和重建需要管理员服务或本地 CLI。管理员 MCP 服务需要显式添加 `--admin`。
-
-## 发布前检查
-
-在发布插件前执行下面的检查，确认 Python 测试、Node 入口和 npm 包清单都通过：
-
-```powershell
-$env:PYTHONPATH = "src"
-python -m unittest discover -s tests -v
-node --check index.js
-npm pack --dry-run
-```
-
-Harness 安装后，插件详情页中的组件应显示为“运行中”。数据库建议放在用户可写目录，并通过 `DSH_SAG2_MEMORY_DB` 指定路径。不要把真实会话数据或 `data/` 下的 SQLite 文件提交到仓库。
-
-Node 适配层每次调用使用独立的本地 Python 请求进程，默认超时 30 秒。可以通过 `DSH_SAG2_MEMORY_TIMEOUT_MS` 调整，允许范围是 1 秒到 5 分钟。
-
-核心服务默认使用 SQLite FTS5 和 BM25。可选 SAG2 快照适配器已经接入，JEV 外部证据评分仍需显式配置，未配置时状态为 `sag2-bm25`。
-
-可选安装 `pip install -e ".[sag2]"` 后，可以使用 `dsh_sag2_memory.sag2_engine.Sag2Engine` 为固定授权 scope 建立 SAG2 快照索引。快照在记忆提交、遗忘、过期或 scope 变化后需要管理员显式重建。未配置 JEV 时适配器使用 SAG2 本地词法评分，配置 JEV 客户端后才会启用外部证据评分。
-
-## MCP 服务
-
-安装包后可以用固定的服务器 scope 启动 MCP stdio 服务：
-
-```powershell
-python -m dsh_sag2_memory.mcp_server `
-  --db data/memory.sqlite --scope project:dafeiyu
-```
-
-管理员服务示例：
-
-```powershell
-python -m dsh_sag2_memory.mcp_server `
-  --db data/memory.sqlite --scope project:dafeiyu --admin
-```
-
-普通服务列出并提供 `memory_search`、`memory_propose` 和 `memory_get`。管理员服务额外提供 `memory_commit`、`memory_forget` 和 `memory_rebuild`。Node 适配层默认使用 `project:dafeiyu`，管理员范围通过 `DSH_SAG2_MEMORY_ADMIN_SCOPES` 显式配置。
-
-## 设计边界
-
-该服务负责记忆数据、检索、生命周期和审计信息。人格设定、对话编排、外部写操作授权和任务执行由宿主应用负责。
-
-## 参考实现
-
-- [SAG-Benchmark](https://github.com/Zleap-AI/SAG-Benchmark)
-- [zleap-sag2](https://pypi.org/project/zleap-sag2/)
-- [SAG2 论文](https://arxiv.org/abs/2610.22588)
+[源码仓库](https://github.com/shawndxl/dsh-sag2-memory) · [数据契约](schema/memory-item.schema.json) · [接口说明](docs/api-draft.md) · [MVP 规格](docs/mvp-spec.md) · [SAG2](https://pypi.org/project/zleap-sag2/) · [许可证](LICENSE)

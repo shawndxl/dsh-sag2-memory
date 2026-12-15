@@ -1,0 +1,3 @@
+include schema/memory-item.schema.json
+include benchmarks/memory-fixture.jsonl benchmarks/offline.py
+include docs/*.md

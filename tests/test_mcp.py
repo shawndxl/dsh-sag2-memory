@@ -12,8 +12,8 @@ class McpServerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.store = MemoryStore(Path(self.temp_dir.name) / "memory.sqlite")
-        self.server = McpServer(self.store, ["project:dafeiyu"])
-        self.admin = McpServer(self.store, ["project:dafeiyu"], admin=True)
+        self.server = McpServer(self.store, ["workspace:alpha"], owner="user-1")
+        self.admin = McpServer(self.store, ["workspace:alpha"], admin=True, owner="user-1")
 
     def tearDown(self) -> None:
         self.store.close()
@@ -28,6 +28,25 @@ class McpServerTests(unittest.TestCase):
             self.assertNotIn("actorScopes", tool["inputSchema"].get("properties", {}))
         admin_listed = self.admin.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         self.assertEqual(6, len(admin_listed["result"]["tools"]))
+
+    def test_configured_namespace_and_owner_cannot_expand_access(self) -> None:
+        alpha = "workspace:alpha"
+        server = McpServer(self.store, [alpha, "team"], namespace=alpha, owner="host")
+        arguments = {"kind": "fact", "text": "note", "source": {"type": "user", "owner": "spoof", "verified": True}}
+        item = server._call("memory_propose", arguments)
+        self.assertEqual([alpha], item["scope"])
+        self.assertEqual({"type": "user", "owner": "host", "verified": False}, item["source"])
+        with self.assertRaises(PermissionError):
+            server._call("memory_propose", {**arguments, "scope": ["other"]})
+        with self.assertRaises(ValueError):
+            server._call("memory_propose", {**arguments, "scope": []})
+        with self.assertRaises(ValueError):
+            McpServer(self.store, [" "])
+        unowned = McpServer(self.store, [alpha])
+        other = unowned._call("memory_propose", {**arguments, "namespace": alpha})
+        self.assertNotIn("owner", other["source"])
+        self.assertIn("namespace", unowned._tools()[1]["inputSchema"]["required"])
+        self.assertNotIn("namespace", server._tools()[1]["inputSchema"]["required"])
 
     def test_invalid_tool_arguments_return_invalid_params(self) -> None:
         response = self.server.handle(
@@ -61,16 +80,17 @@ class McpServerTests(unittest.TestCase):
                 "params": {
                     "name": "memory_propose",
                     "arguments": {
-                        "namespace": "project:dafeiyu",
+                        "namespace": "workspace:alpha",
                         "kind": "fact",
                         "text": "MCP scope must be checked",
                         "source": {"type": "user", "id": "test"},
-                        "scope": ["project:dafeiyu"],
+                        "scope": ["workspace:alpha"],
                     },
                 },
             }
         )
         memory_id = proposed["result"]["structuredContent"]["id"]
+        self.assertEqual("user-1", proposed["result"]["structuredContent"]["source"]["owner"])
         denied_commit = self.server.handle(
             {
                 "jsonrpc": "2.0",
@@ -133,11 +153,11 @@ class McpServerTests(unittest.TestCase):
                 "params": {
                     "name": "memory_propose",
                     "arguments": {
-                        "namespace": "project:dafeiyu",
+                        "namespace": "workspace:alpha",
                         "kind": "fact",
                         "text": "temporary memory",
                         "source": {"type": "user"},
-                        "scope": ["project:dafeiyu"],
+                        "scope": ["workspace:alpha"],
                     },
                 },
             }

@@ -1,15 +1,23 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "dsh-sag2-memory"
-version = "0.1.1"
-description = "Local, auditable long-term memory service for DSH and Agent hosts"
+version = "0.2.0"
+description = "Local, auditable long-term memory service for Harness and Agent hosts"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/shawndxl/dsh-sag2-memory"
+Repository = "https://github.com/shawndxl/dsh-sag2-memory"
+Issues = "https://github.com/shawndxl/dsh-sag2-memory/issues"
+
+[tool.setuptools]
+include-package-data = true
 
 [project.optional-dependencies]
 sag2 = ["zleap-sag2>=0.4,<0.5"]
