@@ -38,8 +38,8 @@
 - [x] 在 Windows 和 WSL Ubuntu 的临时环境中离线安装 wheel 和 npm 包，通过 CLI、MCP 和 Node 入口验证记忆生命周期
 - [x] 在 DeepSeek Harness 0.2.2-rc.5 独立 web profile 中离线安装 npm 包，通过原生执行器验证普通和管理员工具
 - [x] 配置 Windows 和 Ubuntu 的 GitHub Actions 工作流
-- [ ] 推送到 GitHub，确认两个平台的 [CI](https://github.com/shawndxl/dsh-sag2-memory/actions/workflows/ci.yml) 均通过
-- [ ] 创建 [GitHub Release v0.2.0](https://github.com/shawndxl/dsh-sag2-memory/releases/tag/v0.2.0)，上传安装包和 SHA-256 校验值
+- [x] 推送到 GitHub，确认两个平台的 [CI](https://github.com/shawndxl/dsh-sag2-memory/actions/runs/49478494538) 均通过
+- [x] 发布 [GitHub Release v0.2.0](https://github.com/shawndxl/dsh-sag2-memory/releases/tag/v0.2.0)，从公开链接下载并核对 SHA-256 校验值，复验 wheel 和 npm 包的独立安装
 - [ ] 发布到 PyPI，在干净环境中按包名安装并验证 CLI 和 MCP
 - [ ] 发布到 npm，在干净环境中按包名安装并验证 Harness 插件
 
