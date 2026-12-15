@@ -4,20 +4,20 @@
 
 ## 发布状态
 
-从 [GitHub Release v0.2.0](https://github.com/shawndxl/dsh-sag2-memory/releases/tag/v0.2.0) 下载 Python wheel、Python 源码包或 Harness 插件包。安装包和校验值见该版本的 Assets。公共包仓库的发布情况见[发布进度](docs/backlog.md#m4-外部安装与发布)。
+Node 和 Harness 用户可以从 npm 按包名安装 `dsh-sag2-memory`。Python 用户可从 GitHub Release 下载 wheel。该版本的 Assets 还提供 Python 源码包、离线插件包和 SHA-256 校验值。[npm 0.2.0](https://www.npmjs.com/package/dsh-sag2-memory/v/0.2.0) · [GitHub Release v0.2.0](https://github.com/shawndxl/dsh-sag2-memory/releases/tag/v0.2.0)
 
 ## 选择安装方式
 
-以下命令使用 PowerShell，假设已激活 Python 环境，并已取得当前构建的安装包或对应源码。
+以下命令使用 PowerShell。安装本地文件时，在下载目录执行对应命令。
 
 | 使用场景 | 所需组件 | 安装命令 |
 | --- | --- | --- |
 | CLI、Python 或 MCP | Python 3.11+ | `python -m pip install --no-index ./dsh_sag2_memory-0.2.0-py3-none-any.whl` |
 | 从源码安装 | Python 3.11+，在仓库根目录执行 | `python -m pip install .` |
-| Node 宿主 | Node 22+ 和 Python 3.11+ | `npm install --offline ./dsh-sag2-memory-0.2.0.tgz` |
+| Node 宿主 | Node 22+ 和 Python 3.11+ | `npm install dsh-sag2-memory` |
 | DeepSeek Harness | web profile 和 Python 3.11+ | 见下方 Harness 安装步骤 |
 
-npm 包自带 Python 模块，基础检索可直接使用系统解释器。PyPI 和 npm 发布后，对应的包名命令为 `python -m pip install dsh-sag2-memory` 和 `npm install dsh-sag2-memory`。
+npm 包自带 Python 模块，基础检索可直接使用系统解释器。Node 宿主可用 `npm install --offline ./dsh-sag2-memory-0.2.0.tgz` 离线安装。PyPI 发布进度见[发布清单](docs/backlog.md#m4-外部安装与发布)。
 
 ## 第一次运行
 
@@ -74,6 +74,13 @@ dsh-sag2-memory export --include-forgotten --output audit.json --admin
 $env:DSH_SAG2_MEMORY_SCOPES = "project:notes"
 $env:DSH_SAG2_MEMORY_NAMESPACE = "project:notes"
 $env:DSH_SAG2_MEMORY_PYTHON = (Get-Command python).Source
+dsh plugin --profile web add dsh-sag2-memory
+dsh --profile web --dump-config
+```
+
+离线安装时，设置相同的环境变量，然后在下载目录执行以下命令。
+
+```powershell
 $package = (Resolve-Path ./dsh-sag2-memory-0.2.0.tgz).Path
 dsh plugin --profile web add --offline $package
 dsh --profile web --dump-config
